@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智谱 GLM 聊天</title>
+<style>
+:root{
+  --bg:#0e1118; --panel:#171b26; --panel2:#1e2330; --border:#2a3040;
+  --text:#e8ebf2; --muted:#8b93a7; --accent:#5b7cfa; --accent2:#7c5bff;
+  --green:#3fbf7f; --red:#ef5b6e; --amber:#e8b04b;
+  --radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+
+/* ---------- 顶栏 ---------- */
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--panel);
+  border-bottom:1px solid var(--border);flex-wrap:wrap;position:relative;z-index:30}
+.logo{font-weight:700;font-size:16px;white-space:nowrap;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.keywrap{display:flex;align-items:center;gap:6px;flex:1;min-width:220px;max-width:380px}
+.keywrap input{flex:1;background:var(--panel2);border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:8px 12px;font-size:13px;outline:none}
+.keywrap input:focus{border-color:var(--accent)}
+.keywrap input::placeholder{color:var(--muted)}
+select{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:10px;
+  padding:8px 10px;font-size:13px;outline:none;cursor:pointer;max-width:280px}
+select:focus{border-color:var(--accent)}
+option{background:var(--panel);color:var(--text)}
+.btn{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:10px;
+  padding:8px 14px;font-size:13px;cursor:pointer;white-space:nowrap;transition:.15s}
+.btn:hover{border-color:var(--accent);background:#232a3c}
+.btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;font-weight:600}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.danger{color:var(--red)}
+.iconbtn{width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--panel2);
+  color:var(--text);cursor:pointer;font-size:17px;display:flex;align-items:center;justify-content:center;transition:.15s}
+.iconbtn:hover{border-color:var(--accent)}
+
+/* ---------- 设置弹层 ---------- */
+.popover{position:absolute;top:56px;right:16px;width:300px;background:var(--panel);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px;display:none;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.popover.show{display:block}
+.popover h3{font-size:14px;margin-bottom:12px;color:var(--muted);font-weight:600}
+.popover .row{margin-bottom:12px}
+.popover label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.popover select,.popover input[type=range]{width:100%}
+.popover textarea{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);
+  border-radius:10px;padding:8px;font-size:13px;outline:none;resize:vertical;min-height:60px;font-family:inherit}
+.chk{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+.speedval{color:var(--accent);font-weight:600}
+
+/* ---------- 聊天区 ---------- */
+main{flex:1;overflow-y:auto;padding:24px 16px}
+main::-webkit-scrollbar{width:8px}
+main::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.wrap{max-width:820px;margin:0 auto}
+.empty{color:var(--muted);text-align:center;margin-top:18vh;line-height:2;font-size:14px}
+.empty .big{font-size:38px}
+.msg{display:flex;gap:12px;margin-bottom:22px;animation:fadein .25s}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.avatar{width:36px;height:36px;border-radius:10px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:18px}
+.msg.user .avatar{background:linear-gradient(135deg,#2a3f8f,#5b7cfa)}
+.msg.assistant .avatar{background:linear-gradient(135deg,#5b3ff0,#a04fd0)}
+.body{flex:1;min-width:0}
+.name{font-size:12px;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.bubble{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;
+  font-size:14.5px;line-height:1.75;word-break:break-word;overflow-wrap:break-word}
+.msg.user .bubble{background:linear-gradient(135deg,#21304d,#1c2540);border-color:#31406b}
+.bubble a{color:#8fb0ff}
+.bubble b{color:#fff}
+.msg.user{flex-direction:row-reverse}
+.msg.user .name{justify-content:flex-end}
+pre.code{background:#0a0d13;border:1px solid var(--border);border-radius:10px;padding:0;margin:10px 0;overflow:hidden}
+pre.code .lang{font-size:11px;color:var(--muted);padding:6px 12px;background:var(--panel2);border-bottom:1px solid var(--border)}
+pre.code code{display:block;padding:12px;font-family:"SF Mono",Consolas,Menlo,monospace;font-size:13px;
+  color:#cdd6f4;overflow-x:auto;white-space:pre;line-height:1.5}
+code.ic{background:var(--panel2);border:1px solid var(--border);border-radius:5px;padding:1px 6px;
+  font-family:"SF Mono",Consolas,monospace;font-size:13px;color:#a8c7ff}
+details.think{margin:8px 0;border:1px dashed var(--border);border-radius:10px;padding:8px 12px;background:transparent}
+details.think summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.think .tcontent{color:var(--muted);font-size:13px;line-height:1.7;margin-top:8px;white-space:pre-wrap}
+.cursor{display:inline-block;width:8px;height:16px;background:var(--accent);vertical-align:-2px;
+  animation:blink 1s infinite;border-radius:2px}
+@keyframes blink{50%{opacity:0}}
+.actions{margin-top:8px;display:flex;gap:6px}
+.mini{background:none;border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:4px 10px;
+  font-size:12px;cursor:pointer;transition:.15s}
+.mini:hover{color:var(--text);border-color:var(--accent)}
+.mini.playing{color:var(--green);border-color:var(--green)}
+.errtext{color:var(--red);font-size:13px}
+
+/* ---------- 输入区 ---------- */
+footer{padding:12px 16px 18px;background:var(--panel);border-top:1px solid var(--border)}
+.composer{max-width:820px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+textarea#input{flex:1;background:var(--panel2);border:1px solid var(--border);color:var(--text);
+  border-radius:14px;padding:12px 14px;font-size:14.5px;font-family:inherit;line-height:1.6;outline:none;
+  resize:none;max-height:180px;min-height:46px}
+textarea#input:focus{border-color:var(--accent)}
+.micbtn{width:46px;height:46px;border-radius:14px;border:1px solid var(--border);background:var(--panel2);
+  color:var(--text);cursor:pointer;font-size:19px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:.15s}
+.micbtn:hover{border-color:var(--accent)}
+.micbtn.rec{background:var(--red);border-color:var(--red);animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,91,110,.5)}50%{box-shadow:0 0 0 10px rgba(239,91,110,0)}}
+.sendbtn{height:46px;padding:0 22px;border-radius:14px;border:none;background:linear-gradient(90deg,var(--accent),var(--accent2));
+  color:#fff;font-size:14.5px;font-weight:600;cursor:pointer;flex-shrink:0;transition:.15s}
+.sendbtn:hover{filter:brightness(1.12)}
+.sendbtn.stop{background:var(--red)}
+.hint{text-align:center;font-size:11.5px;color:var(--muted);margin-top:8px}
+
+/* ---------- 余额弹窗 ---------- */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.mask.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:16px;width:100%;max-width:560px;
+  max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal .mhead{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal .mhead h2{font-size:16px}
+.modal .mbody{padding:16px 20px;overflow-y:auto;font-size:13.5px}
+.mbody::-webkit-scrollbar{width:8px}
+.mbody::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.sect{margin-bottom:20px}
+.sect h3{font-size:13px;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.qrow{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:8px}
+.qrow .qtitle{display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px}
+.qrow .qnum{color:var(--text);font-weight:600}
+.bar{height:7px;background:#0a0d13;border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--green);transition:width .4s}
+.bar i.warn{background:var(--amber)}
+.bar i.bad{background:var(--red)}
+.qmeta{font-size:11.5px;color:var(--muted);margin-top:6px}
+.note{background:rgba(232,176,75,.08);border:1px solid rgba(232,176,75,.35);color:var(--amber);
+  border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7}
+.oknote{background:rgba(63,191,127,.08);border:1px solid rgba(63,191,127,.35);color:var(--green);
+  border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.7}
+table.stat{width:100%;border-collapse:collapse;font-size:12.5px}
+table.stat th{color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-weight:500}
+table.stat td{padding:6px 8px;border-bottom:1px solid rgba(42,48,64,.5)}
+table.stat td.num,table.stat th.num{text-align:right}
+.totalrow td{color:var(--accent);font-weight:600}
+.refreshing{color:var(--muted);font-size:12px}
+
+/* ---------- Toast ---------- */
+#toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:#2a3143;border:1px solid var(--border);border-radius:10px;padding:10px 18px;font-size:13.5px;
+  box-shadow:0 8px 30px rgba(0,0,0,.4);animation:fadein .2s;max-width:80vw}
+.toast.error{border-color:var(--red);color:#ffb3bd}
+.toast.ok{border-color:var(--green);color:#a4efc5}
+
+@media (max-width:640px){
+  header{gap:8px;padding:10px}
+  .logo{font-size:14px}
+  .keywrap{min-width:150px;max-width:none;order:3;flex-basis:100%}
+  select{max-width:180px}
+  .popover{right:10px;left:10px;width:auto}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">智谱 GLM 聊天</span>
+  <div class="keywrap">
+    <input type="password" id="apikey" placeholder="粘贴智谱 API Key（bigmodel.cn 获取）" autocomplete="off">
+    <button class="iconbtn" id="toggleKey" title="显示/隐藏">👁</button>
+  </div>
+  <select id="modelSelect" title="选择模型"></select>
+  <button class="btn" id="balanceBtn">💰 余额</button>
+  <button class="iconbtn" id="settingsBtn" title="设置">⚙</button>
+  <button class="btn danger" id="newBtn" title="清空对话">🗑 新对话</button>
+
+  <div class="popover" id="settingsPop">
+    <h3>设置</h3>
+    <div class="row">
+      <label>朗读音色（GLM-TTS）</label>
+      <select id="voiceSel">
+        <option value="tongtong">彤彤 · 默认女声</option>
+        <option value="chuichui">锤锤</option>
+        <option value="xiaochen">小陈</option>
+        <option value="jam">Jam（动动动物圈）</option>
+        <option value="kazi">Kazi（动动动物圈）</option>
+        <option value="douji">Douji（动动动物圈）</option>
+        <option value="luodo">Luodo（动动动物圈）</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>语速 <span class="speedval" id="speedVal">1.0</span></label>
+      <input type="range" id="speedRange" min="0.5" max="2" step="0.1" value="1">
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="autoRead"> 收到回复自动朗读</label>
+    </div>
+    <div class="row">
+      <label>系统提示词（可选）</label>
+      <textarea id="sysPrompt" placeholder="例如：你是一个简洁的助手，用中文回答"></textarea>
+    </div>
+    <button class="btn primary" id="saveSettings" style="width:100%">保存设置</button>
+  </div>
+</header>
+
+<main id="chatArea">
+  <div class="wrap" id="msgWrap">
+    <div class="empty" id="emptyState">
+      <div class="big">💬</div>
+      <div>开始与 GLM 对话</div>
+      <div style="font-size:12.5px">免费模型不消耗额度 · 下方可选付费模型 · 🎤 支持语音输入 · 🔊 支持语音朗读<br>
+      API Key 在 <a href="https://bigmodel.cn/usercenter/proj-mgmt/apikeys" target="_blank" rel="noopener" style="color:#8fb0ff">bigmodel.cn 控制台</a> 获取</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="composer">
+    <button class="micbtn" id="micBtn" title="语音输入（最长 30 秒）">🎤</button>
+    <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+    <button class="sendbtn" id="sendBtn">发送</button>
+  </div>
+  <div class="hint" id="recHint" style="display:none"></div>
+</footer>
+
+<div class="mask" id="balanceMask">
+  <div class="modal">
+    <div class="mhead">
+      <h2>💰 余额 / 用量状态</h2>
+      <button class="iconbtn" id="closeBalance">✕</button>
+    </div>
+    <div class="mbody" id="balanceBody"><div class="refreshing">查询中…</div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ================= 常量 ================= */
+const FREE_MODELS = [
+  {id:'glm-4.7-flash',        name:'GLM-4.7-Flash · 通用旗舰免费', desc:'免费 · 200K'},
+  {id:'glm-4.5-flash',        name:'GLM-4.5-Flash · 通用',        desc:'免费 · 128K'},
+  {id:'glm-4-flash-250414',   name:'GLM-4-Flash · 轻量',          desc:'免费 · 128K'},
+  {id:'glm-4.6v-flash',       name:'GLM-4.6V-Flash · 视觉理解',   desc:'免费 · 128K · 可看图'},
+  {id:'glm-4.1v-thinking-flash',name:'GLM-4.1V-Thinking-Flash · 视觉推理', desc:'免费 · 64K'},
+  {id:'glm-4v-flash',         name:'GLM-4V-Flash · 视觉轻量',     desc:'免费 · 4K'},
+  {id:'glm-z1-flash',         name:'GLM-Z1-Flash · 深度推理',     desc:'免费 · 128K'},
+];
+const PAID_MODELS = [
+  {id:'glm-5.4',              name:'GLM-5.4 · 最新旗舰',        desc:'¥8输入/¥28输出 每百万 · 1M'},
+  {id:'glm-5.3',              name:'GLM-5.3 · 旗舰',            desc:'¥8/¥28 每百万 · 1M'},
+  {id:'glm-5.3-flash',        name:'GLM-5.3-Flash · 普惠多模态', desc:'¥0.8/¥2.8 每百万 · 1M'},
+  {id:'glm-5.3-flashx',       name:'GLM-5.3-FlashX · 极速',     desc:'¥2/¥7 每百万 · 200 tok/s'},
+  {id:'glm-5.2',              name:'GLM-5.2',                   desc:'¥8/¥28 每百万 · 1M'},
+  {id:'glm-5.1',              name:'GLM-5.1',                   desc:'¥8/¥28 每百万 · 200K'},
+  {id:'glm-5-turbo',          name:'GLM-5-Turbo',               desc:'¥7/¥26 每百万 · 200K'},
+  {id:'glm-5',                name:'GLM-5',                     desc:'¥6/¥22 每百万 · 200K'},
+  {id:'glm-4.7',              name:'GLM-4.7',                   desc:'¥4/¥16 每百万 · 200K'},
+  {id:'glm-4.7-flashx',       name:'GLM-4.7-FlashX · 轻量高速', desc:'¥0.5/¥3 每百万 · 200K'},
+  {id:'glm-4.5-air',          name:'GLM-4.5-Air · 轻量',        desc:'¥0.8/¥6 每百万 · 128K'},
+  {id:'glm-4.6v',             name:'GLM-4.6V · 视觉理解',       desc:'¥2/¥6 每百万 · 128K'},
+  {id:'glm-4.6v-flashx',      name:'GLM-4.6V-FlashX · 视觉极速', desc:'¥0.3/¥3 每百万'},
+  {id:'glm-4.5v',             name:'GLM-4.5V · 视觉',           desc:'¥4/¥12 每百万'},
+  {id:'glm-4-plus',           name:'GLM-4-Plus',                desc:'¥5/¥5 每百万 · 128K'},
+  {id:'glm-4-long',           name:'GLM-4-Long · 超长文本',     desc:'¥1/¥1 每百万 · 1M'},
+  {id:'glm-4-air-250414',     name:'GLM-4-Air · 轻量',          desc:'¥0.5/¥0.5 每百万 · 128K'},
+];
+const LIMIT_LABELS = {
+  TOKENS_LIMIT:'Token 用量窗口', TIME_LIMIT:'调用次数窗口', CREDIT_LIMIT:'积分额度',
+  CONCURRENT_LIMIT:'并发额度', REQUESTS_LIMIT:'请求次数窗口',
+};
+
+/* ================= 状态 ================= */
+const $ = id => document.getElementById(id);
+let history = [];          // [{role, content}]
+let streaming = false;
+let aborter = null;
+let mediaRec = null, recChunks = [], recTimer = null, recStart = 0;
+let curAudio = null;
+
+/* ================= 初始化 ================= */
+function initModelSelect(){
+  const sel = $('modelSelect');
+  sel.innerHTML = '';
+  const g1 = document.createElement('optgroup'); g1.label = '✅ 免费模型';
+  FREE_MODELS.forEach(m=>{
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = `${m.name}（${m.desc}）`; g1.appendChild(o);
+  });
+  const g2 = document.createElement('optgroup'); g2.label = '💎 付费模型';
+  PAID_MODELS.forEach(m=>{
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = `${m.name}（${m.desc}）`; g2.appendChild(o);
+  });
+  sel.appendChild(g1); sel.appendChild(g2);
+  const custom = document.createElement('option');
+  custom.value = '__custom__'; custom.textContent = '✏️ 自定义模型 ID…';
+  sel.appendChild(custom);
+  const saved = localStorage.getItem('zp_model') || 'glm-4.7-flash';
+  if ([...sel.options].some(o=>o.value===saved)) sel.value = saved;
+  sel.addEventListener('change', ()=>{
+    if (sel.value === '__custom__'){
+      const id = prompt('输入智谱模型 ID（如 glm-5.4）：');
+      if (!id){ sel.value = localStorage.getItem('zp_model') || 'glm-4.7-flash'; return; }
+      let opt = document.createElement('option');
+      opt.value = id; opt.textContent = '自定义：' + id;
+      sel.insertBefore(opt, custom.querySelector ? custom : null);
+      sel.insertBefore(opt, [...sel.options].find(o=>o.value==='__custom__'));
+      sel.value = id;
+    }
+    localStorage.setItem('zp_model', sel.value);
+  });
+}
+
+function loadSettings(){
+  try { return JSON.parse(localStorage.getItem('zp_settings')||'{}'); } catch(e){ return {}; }
+}
+function applySettingsUI(){
+  const s = loadSettings();
+  $('voiceSel').value = s.voice || 'tongtong';
+  $('speedRange').value = s.speed || 1;
+  $('speedVal').textContent = (s.speed||1).toFixed(1);
+  $('autoRead').checked = !!s.autoRead;
+  $('sysPrompt').value = s.system || '';
+}
+$('speedRange').addEventListener('input', ()=>{ $('speedVal').textContent = (+$('speedRange').value).toFixed(1); });
+
+$('apikey').value = localStorage.getItem('zp_key') || '';
+$('apikey').addEventListener('change', ()=> localStorage.setItem('zp_key', $('apikey').value.trim()));
+$('toggleKey').addEventListener('click', ()=>{
+  $('apikey').type = $('apikey').type === 'password' ? 'text' : 'password';
+});
+
+$('settingsBtn').addEventListener('click', e=>{ e.stopPropagation(); $('settingsPop').classList.toggle('show'); });
+$('saveSettings').addEventListener('click', ()=>{
+  localStorage.setItem('zp_settings', JSON.stringify({
+    voice: $('voiceSel').value,
+    speed: +$('speedRange').value,
+    autoRead: $('autoRead').checked,
+    system: $('sysPrompt').value.trim(),
+  }));
+  $('settingsPop').classList.remove('show');
+  toast('设置已保存', 'ok');
+});
+document.addEventListener('click', e=>{
+  if (!$('settingsPop').contains(e.target) && e.target !== $('settingsBtn')) $('settingsPop').classList.remove('show');
+});
+
+/* ================= 渲染 ================= */
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function md(src){
+  const parts = String(src).split('```');
+  let out = '';
+  for (let i=0;i<parts.length;i++){
+    let p = parts[i];
+    if (i % 2 === 1){
+      let lang = 'code';
+      const nl = p.indexOf('\n');
+      if (nl >= 0 && /^[\w+#.\-]*$/.test(p.slice(0,nl).trim())){ lang = p.slice(0,nl).trim() || lang; p = p.slice(nl+1); }
+      out += `<pre class="code"><div class="lang">${esc(lang)}</div><code>${esc(p.replace(/\n$/,''))}</code></pre>`;
+    } else {
+      let t = esc(p);
+      t = t.replace(/`([^`\n]+)`/g, '<code class="ic">$1</code>')
+           .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+           .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+           .replace(/\n/g, '<br>');
+      out += t;
+    }
+  }
+  return out;
+}
+function toast(msg, type=''){
+  const t = document.createElement('div');
+  t.className = 'toast ' + type; t.textContent = msg;
+  $('toast').appendChild(t);
+  setTimeout(()=>t.remove(), 4200);
+}
+function scrollBottom(){ $('chatArea').scrollTop = $('chatArea').scrollHeight; }
+
+function addMsg(role, content, opts={}){
+  $('emptyState') && $('emptyState').remove();
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  const avatar = role === 'user' ? '🧑' : '🤖';
+  const name = role === 'user' ? '我' : ('GLM · ' + (opts.model || $('modelSelect').value));
+  div.innerHTML = `
+    <div class="avatar">${avatar}</div>
+    <div class="body">
+      <div class="name">${name}</div>
+      <div class="bubble" data-bubble></div>
+      <div class="actions" data-actions></div>
+    </div>`;
+  const bubble = div.querySelector('[data-bubble]');
+  bubble.innerHTML = content ? md(content) : '<span class="cursor"></span>';
+  $('msgWrap').appendChild(div);
+  scrollBottom();
+  return {div, bubble, actions: div.querySelector('[data-actions]')};
+}
+function addSpeaker(el, text){
+  const b = document.createElement('button');
+  b.className = 'mini'; b.textContent = '🔊 朗读';
+  b.addEventListener('click', ()=> speak(text, b));
+  el.actions.appendChild(b);
+}
+
+/* ================= 发送消息 ================= */
+async function send(){
+  if (streaming) return;
+  const key = $('apikey').value.trim();
+  if (!key){ toast('请先在顶部填写智谱 API Key', 'error'); $('apikey').focus(); return; }
+  const input = $('input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = ''; autoGrow(input);
+
+  history.push({role:'user', content:text});
+  saveHistory();
+  addMsg('user', text);
+
+  const model = $('modelSelect').value === '__custom__' ? 'glm-4.7-flash' : $('modelSelect').value;
+  const el = addMsg('assistant', '');
+  let content = '', think = '';
+  streaming = true;
+  aborter = new AbortController();
+  const sendBtn = $('sendBtn');
+  sendBtn.textContent = '⏹ 停止'; sendBtn.classList.add('stop');
+
+  const messages = [];
+  const sys = loadSettings().system;
+  if (sys) messages.push({role:'system', content: sys});
+  history.slice(-100).forEach(m=>messages.push({role:m.role, content:m.content}));
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({api_key:key, model, messages, temperature:0.8}),
+      signal: aborter.signal,
+    });
+    if (!resp.ok){
+      let msg = '请求失败(' + resp.status + ')';
+      try { const j = await resp.json(); msg = (j.detail && j.detail.error && j.detail.error.message) || j.message || msg; } catch(e){}
+      throw new Error(msg);
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '', usage = null;
+    let raf = 0;
+    const render = ()=>{
+      let html = '';
+      if (think) html += `<details class="think" open><summary>💭 思考过程</summary><div class="tcontent">${esc(think)}</div></details>`;
+      html += md(content) + '<span class="cursor"></span>';
+      el.bubble.innerHTML = html;
+      scrollBottom();
+    };
+    while (true){
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream:true});
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0){
+        const raw = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        const line = raw.split('\n').find(l=>l.startsWith('data:'));
+        if (!line) continue;
+        const data = line.slice(5).trim();
+        if (data === '[DONE]') continue;
+        let obj; try { obj = JSON.parse(data); } catch(e){ continue; }
+        if (obj.upstream_error){ throw new Error(obj.message); }
+        const delta = obj.choices && obj.choices[0] && obj.choices[0].delta;
+        if (delta){
+          if (delta.reasoning_content) think += delta.reasoning_content;
+          if (delta.content) content += delta.content;
+          if (!raf){ raf = requestAnimationFrame(()=>{ raf = 0; render(); }); }
+        }
+        if (obj.usage) usage = obj.usage;
+      }
+    }
+    if (think || content){
+      let html = '';
+      if (think) html += `<details class="think"><summary>💭 思考过程</summary><div class="tcontent">${esc(think)}</div></details>`;
+      html += md(content);
+      el.bubble.innerHTML = html;
+      addSpeaker(el, content || think);
+      history.push({role:'assistant', content});
+      saveHistory();
+      if (loadSettings().autoRead && content) speak(content, null);
+    } else {
+      el.bubble.innerHTML = '<span class="errtext">（没有返回内容）</span>';
+    }
+  } catch (e){
+    if (e.name === 'AbortError'){
+      if (content){
+        el.bubble.innerHTML = md(content) + '<div class="errtext">⏹ 已停止</div>';
+        history.push({role:'assistant', content});
+        saveHistory();
+        addSpeaker(el, content);
+      } else {
+        el.bubble.innerHTML = '<span class="errtext">⏹ 已停止</span>';
+      }
+    } else {
+      el.bubble.innerHTML = `<span class="errtext">⚠️ ${esc(e.message)}</span>`;
+      toast(e.message, 'error');
+    }
+  } finally {
+    streaming = false; aborter = null;
+    sendBtn.textContent = '发送'; sendBtn.classList.remove('stop');
+    scrollBottom();
+  }
+}
+$('sendBtn').addEventListener('click', send);
+$('input').addEventListener('keydown', e=>{
+  if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+function autoGrow(t){ t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 180) + 'px'; }
+$('input').addEventListener('input', ()=>autoGrow($('input')));
+
+$('newBtn').addEventListener('click', ()=>{
+  if (history.length && !confirm('清空当前对话？')) return;
+  history = []; saveHistory();
+  $('msgWrap').innerHTML = `<div class="empty" id="emptyState">
+    <div class="big">💬</div><div>开始与 GLM 对话</div>
+    <div style="font-size:12.5px">免费模型不消耗额度 · 下方可选付费模型 · 🎤 支持语音输入 · 🔊 支持语音朗读</div></div>`;
+});
+
+function saveHistory(){
+  try { localStorage.setItem('zp_history', JSON.stringify(history.slice(-100))); } catch(e){}
+}
+function restoreHistory(){
+  try {
+    history = JSON.parse(localStorage.getItem('zp_history')||'[]');
+    history.forEach(m=>addMsg(m.role, m.content, {}));
+  } catch(e){ history = []; }
+}
+
+/* ================= 语音：朗读 TTS ================= */
+async function speak(text, btn){
+  const key = $('apikey').value.trim();
+  if (!key){ toast('请先填写 API Key', 'error'); return; }
+  if (curAudio){ curAudio.pause(); curAudio = null; }
+  document.querySelectorAll('.mini.playing').forEach(b=>{ b.classList.remove('playing'); b.textContent='🔊 朗读'; });
+  const clip = text.replace(/\s+/g,' ').trim().slice(0, 1024);
+  if (!clip){ toast('没有可朗读的文本', 'error'); return; }
+  if (clip.length < text.replace(/\s+/g,' ').trim().length) toast('文本超过 1024 字，仅朗读前 1024 字');
+  if (btn){ btn.classList.add('playing'); btn.textContent = '⏹ 停止'; }
+  try {
+    const resp = await fetch('/api/tts', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({api_key:key, text:clip, voice:loadSettings().voice||'tongtong', speed:loadSettings().speed||1}),
+    });
+    if (!resp.ok){
+      let msg = '语音合成失败(' + resp.status + ')';
+      try { const j = await resp.json(); msg = (j.detail && j.detail.error && j.detail.error.message) || j.message || msg; } catch(e){}
+      throw new Error(msg);
+    }
+    const blob = await resp.blob();
+    curAudio = new Audio(URL.createObjectURL(blob));
+    curAudio.onended = ()=>{ if (btn){ btn.classList.remove('playing'); btn.textContent = '🔊 朗读'; } };
+    await curAudio.play();
+  } catch (e){
+    if (btn){ btn.classList.remove('playing'); btn.textContent = '🔊 朗读'; }
+    if (e.name !== 'NotAllowedError') toast(e.message, 'error');
+  }
+}
+
+/* ================= 语音：录音识别 ASR ================= */
+async function blobToWav(blob, targetRate = 16000){
+  const ab = await blob.arrayBuffer();
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ac.decodeAudioData(ab);
+  ac.close();
+  const frames = Math.max(1, Math.ceil(decoded.duration * targetRate));
+  const off = new OfflineAudioContext(1, frames, targetRate);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const rendered = await off.startRendering();
+  const len = rendered.length, ch = rendered.getChannelData(0);
+  const buf = new ArrayBuffer(44 + len * 2), view = new DataView(buf);
+  const wstr = (o,s)=>{ for (let i=0;i<s.length;i++) view.setUint8(o+i, s.charCodeAt(i)); };
+  wstr(0,'RIFF'); view.setUint32(4, 36+len*2, true); wstr(8,'WAVE');
+  wstr(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
+  view.setUint32(24,targetRate,true); view.setUint32(28,targetRate*2,true); view.setUint16(32,2,true); view.setUint16(34,16,true);
+  wstr(36,'data'); view.setUint32(40,len*2,true);
+  let offb = 44;
+  for (let i=0;i<len;i++){ const s = Math.max(-1, Math.min(1, ch[i])); view.setInt16(offb, s<0 ? s*0x8000 : s*0x7FFF, true); offb += 2; }
+  return new Blob([view], {type:'audio/wav'});
+}
+
+$('micBtn').addEventListener('click', async ()=>{
+  if (mediaRec && mediaRec.state === 'recording'){ mediaRec.stop(); return; }
+  const key = $('apikey').value.trim();
+  if (!key){ toast('语音输入也需要 API Key（用于识别）', 'error'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    mediaRec = new MediaRecorder(stream);
+    recChunks = []; recStart = Date.now();
+    mediaRec.ondataavailable = e=>recChunks.push(e.data);
+    mediaRec.onstop = async ()=>{
+      clearInterval(recTimer);
+      $('micBtn').classList.remove('rec');
+      $('recHint').style.display = 'none';
+      $('micBtn').textContent = '⏳';
+      const blob = new Blob(recChunks, {type: mediaRec.mimeType || 'audio/webm'});
+      stream.getTracks().forEach(t=>t.stop());
+      try {
+        const wav = await blobToWav(blob);
+        const fd = new FormData();
+        fd.append('api_key', key);
+        fd.append('file', wav, 'rec.wav');
+        const resp = await fetch('/api/asr', {method:'POST', body:fd});
+        let msg = '语音识别失败(' + resp.status + ')';
+        try { const j = await resp.json(); msg = (j.detail && j.detail.error && j.detail.error.message) || j.message || msg; } catch(e){}
+        if (!resp.ok) throw new Error(msg);
+        const {text} = await resp.json();
+        const input = $('input');
+        input.value = (input.value ? input.value + ' ' : '') + (text || '').trim();
+        autoGrow(input); input.focus();
+        if (!text) toast('没有识别到内容');
+      } catch (e){
+        toast(e.message, 'error');
+      } finally {
+        $('micBtn').textContent = '🎤';
+      }
+    };
+    mediaRec.start();
+    $('micBtn').classList.add('rec');
+    const hint = $('recHint'); hint.style.display = 'block';
+    const upd = ()=>{
+      const sec = Math.floor((Date.now()-recStart)/1000);
+      hint.textContent = `🔴 录音中 ${sec}s / 30s · 点击麦克风结束`;
+      if (sec >= 30) mediaRec.stop();
+    };
+    upd(); recTimer = setInterval(upd, 500);
+  } catch (e){
+    toast('无法访问麦克风：' + e.message, 'error');
+  }
+});
+
+/* ================= 余额 ================= */
+const fmtNum = n => (n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : String(n));
+function barColor(p){ return p > 85 ? 'bad' : p > 60 ? 'warn' : ''; }
+
+function renderLimitRow(l){
+  const label = LIMIT_LABELS[l.type] || (l.type || '额度窗口');
+  const used = l.currentValue ?? l.usage ?? 0;
+  const total = l.usage ?? l.currentValue ?? 0;
+  const pct = Math.min(100, Math.max(0, l.percentage ?? (total ? used/total*100 : 0)));
+  let meta = '';
+  if (l.nextResetTime) meta += ` · 重置时间：${new Date(l.nextResetTime).toLocaleString('zh-CN')}`;
+  return `<div class="qrow">
+    <div class="qtitle"><span>${esc(label)}</span><span class="qnum">${fmtNum(used)} / ${fmtNum(total)}（${pct.toFixed(1)}%）</span></div>
+    <div class="bar"><i class="${barColor(pct)}" style="width:${pct}%"></i></div>
+    ${meta ? `<div class="qmeta">${meta}</div>` : ''}
+  </div>`;
+}
+
+function renderLocalTable(models, title){
+  const keys = Object.keys(models).filter(k=>typeof models[k]==='object');
+  if (!keys.length) return `<div class="sect"><h3>${title}</h3><div class="refreshing">暂无用量记录</div></div>`;
+  let rows = '';
+  keys.sort((a,b)=>models[b].cost - models[a].cost || models[b].calls - models[a].calls);
+  keys.forEach(k=>{
+    const m = models[k];
+    rows += `<tr><td>${esc(k)}</td><td class="num">${m.calls}</td><td class="num">${fmtNum(m.pt)} / ${fmtNum(m.ct)}</td><td class="num">¥${m.cost.toFixed(4)}</td></tr>`;
+  });
+  const total = models.total_cost ?? 0, calls = models.total_calls ?? 0;
+  rows += `<tr class="totalrow"><td>合计</td><td class="num">${calls}</td><td class="num"></td><td class="num">¥${total.toFixed(4)}</td></tr>`;
+  return `<div class="sect"><h3>${title}</h3>
+    <table class="stat"><tr><th>模型</th><th class="num">调用</th><th class="num">输入/输出 tokens</th><th class="num">估算费用</th></tr>${rows}</table>
+    <div class="qmeta">费用按官方定价估算，实际以平台账单为准</div></div>`;
+}
+
+async function refreshBalance(){
+  const key = $('apikey').value.trim();
+  const body = $('balanceBody');
+  if (!key){ body.innerHTML = '<div class="note">请先在顶部填写 API Key</div>'; return; }
+  body.innerHTML = '<div class="refreshing">查询中…</div>';
+  try {
+    const resp = await fetch('/api/balance', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({api_key:key}),
+    });
+    const j = await resp.json();
+    if (!resp.ok) throw new Error((j.detail && j.detail.error && j.detail.error.message) || '查询失败');
+    let html = '';
+    if (j.quota && j.quota.data && Array.isArray(j.quota.data.limits) && j.quota.data.limits.length){
+      html += `<div class="sect"><h3>官方套餐配额 <span class="refreshing">更新于 ${j.time}</span></h3>`;
+      j.quota.data.limits.forEach(l=>{ html += renderLimitRow(l); });
+      html += '</div>';
+    } else if (j.quota_error){
+      html += `<div class="note">官方未返回套餐配额：${esc(j.quota_error)}。<br>
+        说明：智谱对「按量付费」账户没有公开的现金余额查询接口，只有 GLM Coding 套餐账户能查到配额。
+        付费模型的消耗请参考下方本地统计（按官方单价估算）。</div>`;
+    } else {
+      html += `<div class="note">官方未返回套餐配额（可能为按量付费账户）。消耗请参考下方本地统计。</div>`;
+    }
+    html += renderLocalTable(j.local.today || {}, '今日用量（本机统计）');
+    html += renderLocalTable(j.local.week || {}, '近 7 天用量（本机统计）');
+    body.innerHTML = html;
+  } catch (e){
+    body.innerHTML = `<div class="note">${esc(e.message)}</div>`;
+  }
+}
+$('balanceBtn').addEventListener('click', ()=>{
+  $('balanceMask').classList.add('show');
+  refreshBalance();
+  clearInterval(window._balTimer);
+  window._balTimer = setInterval(()=>{ if ($('balanceMask').classList.contains('show')) refreshBalance(); }, 60000);
+});
+$('closeBalance').addEventListener('click', ()=>{
+  $('balanceMask').classList.remove('show');
+  clearInterval(window._balTimer);
+});
+$('balanceMask').addEventListener('click', e=>{
+  if (e.target === $('balanceMask')){ $('balanceMask').classList.remove('show'); clearInterval(window._balTimer); }
+});
+
+/* ================= 启动 ================= */
+initModelSelect();
+applySettingsUI();
+restoreHistory();
+autoGrow($('input'));
+$('input').focus();
+</script>
+</body>
+</html>

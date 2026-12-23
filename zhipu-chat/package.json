@@ -1,0 +1,12 @@
+{
+  "name": "zhipu-glm-chat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智谱 GLM 聊天客户端：模型选择（免费/付费）、余额查询、语音输入与朗读",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}
